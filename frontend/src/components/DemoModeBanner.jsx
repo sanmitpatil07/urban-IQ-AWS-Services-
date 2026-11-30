@@ -23,7 +23,7 @@ export const DemoModeBanner = ({ isMock = true, city = 'Pune', onRetry = null })
             <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px] tracking-wider uppercase flex-shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Live Mode: FastAPI Connected</span>
+              <span>Live Mode: AWS S3 & Satellite Synced</span>
             </div>
             <p className="text-slate-600 text-[11px] truncate">
               Live Landsat-9/Sentinel-2 satellite grid & Physics-Informed ML inference active for <span className="text-slate-900 font-semibold">{city}</span>.
