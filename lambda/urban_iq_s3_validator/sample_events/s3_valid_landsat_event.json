@@ -1,0 +1,38 @@
+{
+  "Records": [
+    {
+      "eventVersion": "2.1",
+      "eventSource": "aws:s3",
+      "awsRegion": "ap-south-1",
+      "eventTime": "2026-11-30T05:00:00.000Z",
+      "eventName": "ObjectCreated:Put",
+      "userIdentity": {
+        "principalId": "AWS:AROASAMPLEIDENTIFIER"
+      },
+      "requestParameters": {
+        "sourceIPAddress": "103.21.244.1"
+      },
+      "responseElements": {
+        "x-amz-request-id": "C3D13FE58DE4C810",
+        "x-amz-id-2": "FMyUVuriY8/HgT2bWZOvLFZTGTEfNP+G"
+      },
+      "s3": {
+        "s3SchemaVersion": "1.0",
+        "configurationId": "urban-iq-s3-validator-trigger",
+        "bucket": {
+          "name": "urban-iq-satellite-data",
+          "ownerIdentity": {
+            "principalId": "A3NL4SAMPLE"
+          },
+          "arn": "arn:aws:s3:::urban-iq-satellite-data"
+        },
+        "object": {
+          "key": "urban-iq/pune/raw/landsat/LC09_L2SP_147047_20260415_02_T1_SR_B4.tif",
+          "size": 15728640,
+          "eTag": "0123456789abcdef0123456789abcdef",
+          "sequencer": "0A1B2C3D4E5F678901"
+        }
+      }
+    }
+  ]
+}

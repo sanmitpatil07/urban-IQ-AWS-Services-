@@ -1,0 +1,170 @@
+{
+  "LogGroups": [
+    {
+      "LogGroupName": "/aws/lambda/urban-iq-s3-validator",
+      "RetentionInDays": 14,
+      "Description": "Validation and registration logs for incoming S3 satellite uploads."
+    },
+    {
+      "LogGroupName": "/aws/lambda/urban-iq-pipeline-runner",
+      "RetentionInDays": 14,
+      "Description": "Geospatial calculation runner logs (LST, NDVI, NDBI)."
+    },
+    {
+      "LogGroupName": "/aws/vendedlogs/states/urban-iq-pipeline",
+      "RetentionInDays": 30,
+      "Description": "Step Functions Standard Workflow execution audit history."
+    },
+    {
+      "LogGroupName": "/urban-iq/application",
+      "RetentionInDays": 14,
+      "Description": "FastAPI backend and CLI data pipeline logs."
+    }
+  ],
+  "MetricFilters": [
+    {
+      "FilterName": "UrbanIQ-ProcessingErrorsFilter",
+      "LogGroupName": "/urban-iq/application",
+      "FilterPattern": "{ ($.status = \"FAILURE\") || ($.level = \"ERROR\") }",
+      "MetricTransformations": [
+        {
+          "MetricName": "ApplicationProcessingErrors",
+          "MetricNamespace": "UrbanIQ/Operations",
+          "MetricValue": "1",
+          "DefaultValue": 0
+        }
+      ]
+    }
+  ],
+  "Alarms": [
+    {
+      "AlarmName": "UrbanIQ-Lambda-Validator-Errors",
+      "AlarmDescription": "Triggers when urban-iq-s3-validator Lambda incurs 1 or more runtime errors in a 5-minute window.",
+      "Namespace": "AWS/Lambda",
+      "MetricName": "Errors",
+      "Dimensions": [
+        { "Name": "FunctionName", "Value": "urban-iq-s3-validator" }
+      ],
+      "Statistic": "Sum",
+      "Period": 300,
+      "EvaluationPeriods": 1,
+      "Threshold": 1.0,
+      "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+      "TreatMissingData": "notBreaching"
+    },
+    {
+      "AlarmName": "UrbanIQ-Lambda-Runner-Errors",
+      "AlarmDescription": "Triggers when urban-iq-pipeline-runner encounters execution failures during calculation.",
+      "Namespace": "AWS/Lambda",
+      "MetricName": "Errors",
+      "Dimensions": [
+        { "Name": "FunctionName", "Value": "urban-iq-pipeline-runner" }
+      ],
+      "Statistic": "Sum",
+      "Period": 300,
+      "EvaluationPeriods": 1,
+      "Threshold": 1.0,
+      "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+      "TreatMissingData": "notBreaching"
+    },
+    {
+      "AlarmName": "UrbanIQ-StepFunctions-ExecutionsFailed",
+      "AlarmDescription": "Triggers when any Step Functions pipeline execution enters a terminal FAILED state.",
+      "Namespace": "AWS/States",
+      "MetricName": "ExecutionsFailed",
+      "Dimensions": [
+        { "Name": "StateMachineArn", "Value": "${StateMachineArn}" }
+      ],
+      "Statistic": "Sum",
+      "Period": 300,
+      "EvaluationPeriods": 1,
+      "Threshold": 1.0,
+      "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+      "TreatMissingData": "notBreaching"
+    },
+    {
+      "AlarmName": "UrbanIQ-Pipeline-HighDuration",
+      "AlarmDescription": "Triggers when average pipeline execution duration exceeds 25 seconds.",
+      "Namespace": "AWS/Lambda",
+      "MetricName": "Duration",
+      "Dimensions": [
+        { "Name": "FunctionName", "Value": "urban-iq-pipeline-runner" }
+      ],
+      "Statistic": "Average",
+      "Period": 300,
+      "EvaluationPeriods": 1,
+      "Threshold": 25000.0,
+      "ComparisonOperator": "GreaterThanThreshold",
+      "TreatMissingData": "notBreaching"
+    }
+  ],
+  "Dashboard": {
+    "DashboardName": "UrbanIQ-Satellite-Pipeline-Operations",
+    "Widgets": [
+      {
+        "type": "metric",
+        "x": 0,
+        "y": 0,
+        "width": 12,
+        "height": 6,
+        "properties": {
+          "title": "Lambda Invocations & Errors",
+          "metrics": [
+            [ "AWS/Lambda", "Invocations", "FunctionName", "urban-iq-s3-validator", { "stat": "Sum" } ],
+            [ "...", "urban-iq-pipeline-runner", { "stat": "Sum" } ],
+            [ ".", "Errors", "FunctionName", "urban-iq-s3-validator", { "stat": "Sum", "color": "#d62728" } ],
+            [ "...", "urban-iq-pipeline-runner", { "stat": "Sum", "color": "#e377c2" } ]
+          ],
+          "period": 300,
+          "region": "ap-south-1"
+        }
+      },
+      {
+        "type": "metric",
+        "x": 12,
+        "y": 0,
+        "width": 12,
+        "height": 6,
+        "properties": {
+          "title": "Step Functions Execution Status",
+          "metrics": [
+            [ "AWS/States", "ExecutionsSucceeded", "StateMachineArn", "${StateMachineArn}", { "stat": "Sum", "color": "#2ca02c" } ],
+            [ ".", "ExecutionsFailed", ".", ".", { "stat": "Sum", "color": "#d62728" } ],
+            [ ".", "ExecutionsTimedOut", ".", ".", { "stat": "Sum", "color": "#ff7f0e" } ]
+          ],
+          "period": 300,
+          "region": "ap-south-1"
+        }
+      },
+      {
+        "type": "metric",
+        "x": 0,
+        "y": 6,
+        "width": 12,
+        "height": 6,
+        "properties": {
+          "title": "Pipeline Execution Duration (ms)",
+          "metrics": [
+            [ "AWS/Lambda", "Duration", "FunctionName", "urban-iq-pipeline-runner", { "stat": "Average" } ],
+            [ "...", { "stat": "p95", "color": "#9467bd" } ],
+            [ "...", { "stat": "Maximum", "color": "#8c564b" } ]
+          ],
+          "period": 300,
+          "region": "ap-south-1"
+        }
+      },
+      {
+        "type": "log",
+        "x": 12,
+        "y": 6,
+        "width": 12,
+        "height": 6,
+        "properties": {
+          "title": "Recent Pipeline Failures & Errors",
+          "query": "SOURCE '/urban-iq/application'\n| SOURCE '/aws/lambda/urban-iq-s3-validator'\n| SOURCE '/aws/lambda/urban-iq-pipeline-runner'\n| fields @timestamp, service_name, city, dataset_id, stage, status, error_message\n| filter status = 'FAILURE' or level = 'ERROR'\n| sort @timestamp desc\n| limit 20",
+          "region": "ap-south-1"
+        }
+      }
+    ]
+  }
+}

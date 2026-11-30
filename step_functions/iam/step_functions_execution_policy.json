@@ -1,0 +1,37 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LambdaInvokePermissions",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:InvokeFunction"
+      ],
+      "Resource": [
+        "arn:aws:lambda:ap-south-1:*:function:urban-iq-s3-validator",
+        "arn:aws:lambda:ap-south-1:*:function:urban-iq-s3-validator:*",
+        "arn:aws:lambda:ap-south-1:*:function:urban-iq-pipeline-runner",
+        "arn:aws:lambda:ap-south-1:*:function:urban-iq-pipeline-runner:*"
+      ]
+    },
+    {
+      "Sid": "CloudWatchLogsAndTracing",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogDelivery",
+        "logs:GetLogDelivery",
+        "logs:UpdateLogDelivery",
+        "logs:DeleteLogDelivery",
+        "logs:ListLogDeliveries",
+        "logs:PutResourcePolicy",
+        "logs:DescribeResourcePolicies",
+        "logs:DescribeLogGroups",
+        "xray:PutTraceSegments",
+        "xray:PutTelemetryRecords",
+        "xray:GetSamplingRules",
+        "xray:GetSamplingTargets"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

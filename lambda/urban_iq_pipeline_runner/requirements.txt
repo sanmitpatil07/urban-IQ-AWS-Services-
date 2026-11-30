@@ -1,0 +1,9 @@
+# AWS Lambda: urban-iq-pipeline-runner Dependencies
+# Note: For Lambda container image deployment, include geospatial libraries from the parent project.
+
+boto3>=1.34.0
+pydantic>=2.5.0
+pyyaml>=6.0
+numpy>=1.26.0
+geopandas>=0.14.0
+shapely>=2.0.0

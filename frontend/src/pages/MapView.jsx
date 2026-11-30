@@ -221,6 +221,11 @@ export function MapView() {
   const [isUsingMockData, setIsUsingMockData] = useState(false);
   const [dataFeedToast, setDataFeedToast] = useState(null);
 
+  // AWS Workflow & Dataset Processing Status
+  const [workflowStatus, setWorkflowStatus] = useState(null);
+  const [isWorkflowLoading, setIsWorkflowLoading] = useState(false);
+  const [workflowError, setWorkflowError] = useState(null);
+
   let rawApiUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
   if (rawApiUrl && !rawApiUrl.startsWith('http://') && !rawApiUrl.startsWith('https://')) {
     if (!rawApiUrl.includes('.')) {
@@ -371,9 +376,55 @@ export function MapView() {
     }
   }, [currentCity, API_BASE_URL, demoModeEnabled]);
 
+  const fetchWorkflowStatus = useCallback(async (cityName) => {
+    setIsWorkflowLoading(true);
+    setWorkflowError(null);
+    try {
+      const clean = (cityName || currentCity).toLowerCase().replace(' ncr', '').replace(' ', '_');
+      const res = await fetch(`${API_BASE_URL}/workflow/status/${clean}`);
+      if (res.ok) {
+        const data = await res.json();
+        setWorkflowStatus(data);
+      } else {
+        const errData = await res.json().catch(() => null);
+        setWorkflowStatus(errData);
+        setWorkflowError(`Dataset status: HTTP ${res.status}`);
+      }
+    } catch (err) {
+      setWorkflowError(err.message || 'Workflow API connection failed');
+    } finally {
+      setIsWorkflowLoading(false);
+    }
+  }, [API_BASE_URL, currentCity]);
+
+  const handleTriggerWorkflow = useCallback(async () => {
+    try {
+      const clean = currentCity.toLowerCase().replace(' ncr', '').replace(' ', '_');
+      const res = await fetch(`${API_BASE_URL}/workflow/trigger/${clean}`, { method: 'POST' });
+      if (res.ok) {
+        setDataFeedToast({
+          type: 'live',
+          title: `${currentCity}: Workflow Triggered`,
+          message: 'AWS processing pipeline initiated. Monitoring stage transitions...',
+        });
+        setTimeout(() => setDataFeedToast(null), 5000);
+        fetchWorkflowStatus(currentCity);
+        let count = 0;
+        const interval = setInterval(() => {
+          count += 1;
+          fetchWorkflowStatus(currentCity);
+          if (count >= 6) clearInterval(interval);
+        }, 2500);
+      }
+    } catch (err) {
+      console.error('Trigger workflow error:', err);
+    }
+  }, [API_BASE_URL, currentCity, fetchWorkflowStatus]);
+
   useEffect(() => {
     fetchData();
-  }, [fetchData]);
+    fetchWorkflowStatus(currentCity);
+  }, [fetchData, fetchWorkflowStatus, currentCity]);
 
   // Sync city center coords and reset ward selection on city switch
   useEffect(() => {
@@ -995,6 +1046,13 @@ export function MapView() {
           }}
           hasDrawnElements={drawnTrees.length > 0 || drawnPolygons.length > 0}
           selectedZonesCount={selectedZones.size}
+          currentCity={currentCity}
+          apiBaseUrl={API_BASE_URL}
+          workflowStatus={workflowStatus}
+          isWorkflowLoading={isWorkflowLoading}
+          workflowError={workflowError}
+          onRefreshWorkflow={() => fetchWorkflowStatus(currentCity)}
+          onTriggerWorkflow={handleTriggerWorkflow}
         />
 
         {/* Center Stage: Hero Map + Scrubber */}
@@ -1663,6 +1721,8 @@ export function MapView() {
           onClose={() => setIsRightRailOpen(false)}
           onRunSimulation={handleRunOptimizer}
           optimizationResult={optimizationResult}
+          workflowStatus={workflowStatus}
+          apiBaseUrl={API_BASE_URL}
           onCommitPlan={() => {
             setDataFeedToast({
               type: 'live',

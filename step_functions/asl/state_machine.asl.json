@@ -1,0 +1,281 @@
+{
+  "Comment": "Urban-IQ Satellite Dataset Validation and Geospatial Processing Workflow. Coordinates S3 validation and geospatial calculation pipeline with standard execution audit trails, retry policies, catch handlers, and output cataloging.",
+  "StartAt": "ValidateRequestParameters",
+  "Version": "1.0",
+  "TimeoutSeconds": 3600,
+  "States": {
+    "ValidateRequestParameters": {
+      "Type": "Choice",
+      "Comment": "Verify all required parameters (city, dataset_name, s3_bucket, s3_key) are present and city is supported.",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.city",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.dataset_name",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.s3_bucket",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.s3_key",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.city",
+              "StringMatches": "(?i)pune|mumbai|delhi|bengaluru|hyderabad|ahmedabad|chennai|kolkata|jaipur|lucknow"
+            }
+          ],
+          "Next": "FormatValidatorEvent"
+        }
+      ],
+      "Default": "InvalidRequestParameters"
+    },
+
+    "InvalidRequestParameters": {
+      "Type": "Fail",
+      "Error": "InvalidRequestParameters",
+      "Cause": "The processing request is missing required parameters (city, dataset_name, s3_bucket, s3_key) or specifies an unsupported municipality."
+    },
+
+    "FormatValidatorEvent": {
+      "Type": "Pass",
+      "Comment": "Transforms execution input into the standard Amazon S3 ObjectCreated event notification format for urban-iq-s3-validator.",
+      "Parameters": {
+        "execution_id.$": "$.execution_id",
+        "city.$": "$.city",
+        "dataset_name.$": "$.dataset_name",
+        "sensor.$": "$.sensor",
+        "acquisition_date.$": "$.acquisition_date",
+        "s3_bucket.$": "$.s3_bucket",
+        "s3_key.$": "$.s3_key",
+        "save_rasters.$": "$.save_rasters",
+        "request_timestamp.$": "$.request_timestamp",
+        "validator_event": {
+          "Records": [
+            {
+              "eventVersion": "2.1",
+              "eventSource": "aws:s3",
+              "eventName": "ObjectCreated:Put",
+              "s3": {
+                "bucket": {
+                  "name.$": "$.s3_bucket"
+                },
+                "object": {
+                  "key.$": "$.s3_key"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "Next": "InvokeS3Validator"
+    },
+
+    "InvokeS3Validator": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Comment": "Invokes the lightweight urban-iq-s3-validator Lambda to verify file format, S3 existence, metadata completeness, and duplicate prevention.",
+      "Parameters": {
+        "FunctionName": "${UrbanIQS3ValidatorLambdaArn}",
+        "Payload.$": "$.validator_event"
+      },
+      "ResultSelector": {
+        "statusCode.$": "$.Payload.statusCode",
+        "body.$": "States.StringToJson($.Payload.body)"
+      },
+      "ResultPath": "$.validation_result",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.validation_error",
+          "Next": "ValidationFailed"
+        }
+      ],
+      "Next": "CheckValidationStatus"
+    },
+
+    "CheckValidationStatus": {
+      "Type": "Choice",
+      "Comment": "Inspect validator response. Proceed to pipeline execution only if file extension, existence, and metadata validated cleanly.",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.validation_result.statusCode",
+              "NumericEquals": 200
+            },
+            {
+              "Or": [
+                {
+                  "Variable": "$.validation_result.body.status",
+                  "StringEquals": "SUCCESS"
+                },
+                {
+                  "Variable": "$.validation_result.body.status",
+                  "StringEquals": "VALIDATED_AND_REGISTERED"
+                },
+                {
+                  "Variable": "$.validation_result.body.status",
+                  "StringEquals": "DUPLICATE_IGNORED"
+                }
+              ]
+            }
+          ],
+          "Next": "RegisterDatasetRequest"
+        }
+      ],
+      "Default": "ValidationFailed"
+    },
+
+    "ValidationFailed": {
+      "Type": "Fail",
+      "Error": "DatasetValidationFailed",
+      "Cause": "The uploaded dataset failed format validation, S3 existence checks, or required metadata attributes."
+    },
+
+    "RegisterDatasetRequest": {
+      "Type": "Pass",
+      "Comment": "Records dataset registration in the workflow state and prepares payload for geospatial processing.",
+      "Parameters": {
+        "execution_id.$": "$.execution_id",
+        "city.$": "$.city",
+        "dataset_name.$": "$.dataset_name",
+        "sensor.$": "$.sensor",
+        "acquisition_date.$": "$.acquisition_date",
+        "s3_bucket.$": "$.s3_bucket",
+        "s3_key.$": "$.s3_key",
+        "save_rasters.$": "$.save_rasters",
+        "validation_summary.$": "$.validation_result.body.summary",
+        "catalog_record.$": "$.validation_result.body.results[0]",
+        "workflow_status": "PROCESSING_REGISTERED",
+        "pipeline_input": {
+          "city.$": "$.city",
+          "dataset_name.$": "$.dataset_name",
+          "s3_bucket.$": "$.s3_bucket",
+          "s3_key.$": "$.s3_key",
+          "save_rasters.$": "$.save_rasters",
+          "execution_id.$": "$.execution_id"
+        }
+      },
+      "Next": "TriggerGeospatialProcessing"
+    },
+
+    "TriggerGeospatialProcessing": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Comment": "Triggers the Urban-IQ geospatial processing pipeline to compute LST, NDVI, NDBI, zonal metrics, and heat risk scores.",
+      "Parameters": {
+        "FunctionName": "${UrbanIQPipelineRunnerLambdaArn}",
+        "Payload.$": "$.pipeline_input"
+      },
+      "ResultSelector": {
+        "statusCode.$": "$.Payload.statusCode",
+        "output.$": "States.StringToJson($.Payload.body)"
+      },
+      "ResultPath": "$.processing_result",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.processing_error",
+          "Next": "ProcessingFailed"
+        }
+      ],
+      "Next": "VerifyProcessingCompletion"
+    },
+
+    "VerifyProcessingCompletion": {
+      "Type": "Choice",
+      "Comment": "Verify the geospatial processing stage actually succeeded before recording outputs.",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.processing_result.statusCode",
+              "NumericEquals": 200
+            },
+            {
+              "Variable": "$.processing_result.output.status",
+              "StringEquals": "COMPLETED"
+            }
+          ],
+          "Next": "SaveOutputReferences"
+        }
+      ],
+      "Default": "ProcessingFailed"
+    },
+
+    "SaveOutputReferences": {
+      "Type": "Pass",
+      "Comment": "Records final output artifact references (GeoJSON zones, LST, NDVI, NDBI rasters) and marks workflow completed.",
+      "Parameters": {
+        "execution_id.$": "$.execution_id",
+        "city.$": "$.city",
+        "dataset_name.$": "$.dataset_name",
+        "workflow_status": "COMPLETED",
+        "completed_at.$": "$$.State.EnteredTime",
+        "input_dataset": {
+          "s3_bucket.$": "$.s3_bucket",
+          "s3_key.$": "$.s3_key"
+        },
+        "outputs": {
+          "zones_geojson.$": "$.processing_result.output.outputs.zones_geojson",
+          "lst_raster.$": "$.processing_result.output.outputs.lst_raster",
+          "ndvi_raster.$": "$.processing_result.output.outputs.ndvi_raster",
+          "ndbi_raster.$": "$.processing_result.output.outputs.ndbi_raster",
+          "zones_count.$": "$.processing_result.output.zones_count"
+        },
+        "metrics": {
+          "zones_count.$": "$.processing_result.output.zones_count",
+          "execution_duration_ms.$": "$.processing_result.output.duration_ms"
+        }
+      },
+      "Next": "ProcessingSucceeded"
+    },
+
+    "ProcessingSucceeded": {
+      "Type": "Succeed",
+      "Comment": "Terminal state: Satellite dataset validation, geospatial pipeline calculation, and output registration completed successfully."
+    },
+
+    "ProcessingFailed": {
+      "Type": "Fail",
+      "Error": "GeospatialProcessingFailed",
+      "Cause": "The Urban-IQ geospatial pipeline encountered an unrecoverable failure during calculation."
+    }
+  }
+}

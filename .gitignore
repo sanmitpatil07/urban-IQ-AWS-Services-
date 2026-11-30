@@ -38,6 +38,7 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+!.env.example
 !.env.production.example
 
 # Logs

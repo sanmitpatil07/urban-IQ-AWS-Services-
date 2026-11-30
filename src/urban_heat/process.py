@@ -6,6 +6,7 @@ Milestone 2 of the Urban Heat DSS pipeline.
 """
 
 import json
+import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -17,6 +18,23 @@ from shapely.geometry import box
 
 from urban_heat.config import CityConfig
 from urban_heat.utils import log, processed_dir, city_data_dir
+
+try:
+    from rich.console import Console
+    from rich.table import Table
+except ImportError:
+    class Console:  # type: ignore
+        def print(self, *args, **kwargs):
+            pass
+        def rule(self, *args, **kwargs):
+            pass
+    class Table:  # type: ignore
+        def __init__(self, *args, **kwargs):
+            pass
+        def add_column(self, *args, **kwargs):
+            pass
+        def add_row(self, *args, **kwargs):
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -541,7 +559,11 @@ def resample_lst_to_sentinel_grid(
 # Main processing pipeline
 # ---------------------------------------------------------------------------
 
-def process_city(config: CityConfig) -> Path:
+def process_city(
+    config: CityConfig,
+    storage_adapter: object = None,
+    save_rasters: bool = False,
+) -> Path:
     """
     Run the full Milestone 2 processing pipeline for a city.
 
@@ -549,14 +571,13 @@ def process_city(config: CityConfig) -> Path:
     2. Apply cloud masks
     3. Compute LST, NDVI, NDBI
     4. Create grid and aggregate
-    5. Export as GeoJSON
+    5. Export as GeoJSON locally and optionally sync to storage adapter (Local / S3)
 
     Returns
     -------
     Path
         Path to the output GeoJSON file.
     """
-    from rich.console import Console
     console = Console()
     console.rule(f"[bold blue]Processing: {config.city_name.upper()}[/bold blue]")
 
@@ -691,6 +712,30 @@ def process_city(config: CityConfig) -> Path:
     grid_wgs84.to_file(out_path, driver="GeoJSON")
     log.info("Exported %d zones to %s", len(grid_wgs84), out_path)
 
+    # --- Step 9: Sync to Storage Adapter (Local or S3 if configured) ---
+    adapter = storage_adapter
+    if adapter is None and "URBAN_HEAT_STORAGE_BACKEND" in os.environ and os.environ["URBAN_HEAT_STORAGE_BACKEND"].upper() == "S3":
+        try:
+            from urban_heat.storage import get_storage_adapter
+            adapter = get_storage_adapter()
+        except Exception as e:
+            log.warning("Could not initialize S3 storage adapter: %s", e)
+
+    if adapter is not None:
+        try:
+            remote_geojson_key = f"{config.city_name}/processed/{config.city_name}_zones.geojson"
+            log.info("Exporting processed GeoJSON to storage: %s", remote_geojson_key)
+            adapter.upload_file(out_path, remote_geojson_key)
+
+            if save_rasters:
+                log.info("Exporting processed rasters (LST, NDVI, NDBI) to storage...")
+                adapter.upload_raster(lst, f"{config.city_name}/processed/{config.city_name}_lst.tif", meta=lst_meta)
+                adapter.upload_raster(ndvi, f"{config.city_name}/processed/{config.city_name}_ndvi.tif", meta=ndvi_meta)
+                adapter.upload_raster(ndbi, f"{config.city_name}/processed/{config.city_name}_ndbi.tif", meta=ndbi_meta)
+        except Exception as err:
+            log.error("Failed to export to storage adapter: %s", err)
+            raise
+
     # --- Summary ---
     _print_processing_summary(grid_wgs84, config, console)
 
@@ -703,8 +748,6 @@ def _print_processing_summary(
     console,
 ) -> None:
     """Print a formatted summary of processing results."""
-    from rich.table import Table
-
     console.print()
     console.rule("[bold green]Processing Summary[/bold green]")
 

@@ -26,7 +26,14 @@ export const LeftRail = ({
   onClearAll,
   onExportGeoJSON,
   _hasDrawnElements = false,
-  selectedZonesCount = 0
+  selectedZonesCount = 0,
+  currentCity = 'Pune',
+  apiBaseUrl = 'http://127.0.0.1:8000',
+  workflowStatus = null,
+  isWorkflowLoading = false,
+  workflowError = null,
+  onRefreshWorkflow,
+  onTriggerWorkflow,
 }) => {
   const [activeRailTab, setActiveRailTab] = useState('layers'); // 'layers', 'draw', 'sliders', 'ingest'
   const [isLayersAccordionOpen, setIsLayersAccordionOpen] = useState(true);
@@ -116,7 +123,7 @@ export const LeftRail = ({
                   ? 'bg-emerald-700 text-white font-bold shadow-xs' 
                   : 'text-slate-500 hover:bg-slate-200 hover:text-slate-800'
               }`}
-              title="Satellite Telemetry"
+              title="AWS Dataset Processing & Pipeline"
             >
               <span className="material-symbols-outlined text-[20px]">sensors</span>
             </button>
@@ -144,13 +151,13 @@ export const LeftRail = ({
                   {activeRailTab === 'layers' && 'Spatial Overlays'}
                   {activeRailTab === 'draw' && 'Spatial Action Tools'}
                   {activeRailTab === 'sliders' && 'Mitigation Levers'}
-                  {activeRailTab === 'ingest' && 'Sensor Telemetry'}
+                  {activeRailTab === 'ingest' && 'AWS Processing Pipeline'}
                 </span>
                 <h2 className="font-sans text-sm font-bold text-slate-900 leading-tight">
                   {activeRailTab === 'layers' && 'Raster & Vector Controls'}
                   {activeRailTab === 'draw' && 'Drawing & Selection Levers'}
                   {activeRailTab === 'sliders' && 'Microclimate Sliders'}
-                  {activeRailTab === 'ingest' && 'Satellite Telemetry Ingestion'}
+                  {activeRailTab === 'ingest' && 'Dataset Ingestion & Status'}
                 </h2>
               </div>
               <div className="flex items-center gap-1.5">
@@ -200,7 +207,7 @@ export const LeftRail = ({
                   activeRailTab === 'ingest' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Sensors
+                Pipeline
               </button>
             </div>
           </div>
@@ -615,50 +622,315 @@ export const LeftRail = ({
             </div>
             )}
 
-            {/* SECTION 4: SENSOR INGESTION SUMMARY */}
+            {/* SECTION 4: AWS DATASET PROCESSING & PIPELINE STATUS */}
             {(activeRailTab === 'ingest' || activeRailTab === 'all') && (
-            <div className="p-3.5 bg-white rounded border border-slate-200 flex flex-col gap-3 shadow-xs text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="font-bold text-xs text-slate-900 uppercase">
-                  Telemetry Ingestion Grid
-                </span>
-                <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                  CALIBRATED
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2 font-sans text-xs">
-                <div className="p-2.5 bg-slate-50 rounded border border-slate-200 flex flex-col gap-1">
-                  <div className="flex justify-between items-center font-bold">
-                    <span className="text-slate-900">LANDSAT 9 TIRS-2</span>
-                    <span className="text-emerald-700 text-[10px] font-mono">OK 200</span>
-                  </div>
-                  <span className="text-[11px] text-slate-500">Band 10 Thermal Infrared • 30m Grid</span>
-                  <span className="text-[9px] font-mono text-slate-400">Radiance: 0.0003342 • LaSRC Processed</span>
+            <div className="flex flex-col gap-3 font-sans text-xs">
+              
+              {/* 4.1 Loading State */}
+              {isWorkflowLoading && !workflowStatus && (
+                <div className="p-4 bg-white rounded-lg border border-slate-200 flex flex-col items-center justify-center gap-2 shadow-xs text-center">
+                  <div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                  <span className="font-bold text-slate-800 text-xs">Querying AWS Processing Workflow...</span>
+                  <span className="text-[10px] text-slate-500">Checking Step Functions executions & S3 dataset outputs for {currentCity}</span>
                 </div>
+              )}
 
-                <div className="p-2.5 bg-slate-50 rounded border border-slate-200 flex flex-col gap-1">
-                  <div className="flex justify-between items-center font-bold">
-                    <span className="text-slate-900">SENTINEL-2 MSI LEVEL-2A</span>
-                    <span className="text-emerald-700 text-[10px] font-mono">OK 200</span>
+              {/* 4.2 Error State */}
+              {workflowError && !workflowStatus && (
+                <div className="p-3.5 bg-rose-50 rounded-lg border border-rose-200 flex flex-col gap-2 shadow-xs text-rose-800">
+                  <div className="flex items-center gap-2 font-bold text-xs">
+                    <span className="material-symbols-outlined text-[18px] text-rose-600">error</span>
+                    <span>Workflow Connection Failed</span>
                   </div>
-                  <span className="text-[11px] text-slate-500">10m Multispectral NDVI & NDBI Index</span>
-                  <span className="text-[9px] font-mono text-slate-400">Atmospherically Corrected BOA</span>
+                  <span className="text-[11px] text-rose-700">{workflowError}</span>
+                  {onRefreshWorkflow && (
+                    <button
+                      onClick={onRefreshWorkflow}
+                      className="mt-1 px-3 py-1 bg-white border border-rose-300 rounded text-rose-800 font-bold hover:bg-rose-100 transition-colors self-start text-[11px]"
+                    >
+                      Retry Workflow Sync
+                    </button>
+                  )}
                 </div>
+              )}
 
-                <div className="p-2.5 bg-slate-50 rounded border border-slate-200 flex flex-col gap-1">
-                  <div className="flex justify-between items-center font-bold">
-                    <span className="text-slate-900">NASA OPEN API GATEWAY</span>
-                    <span className="text-emerald-700 text-[10px] font-mono">CONNECTED</span>
+              {/* 4.3 Active Workflow Card */}
+              {workflowStatus && (
+                <>
+                  {/* Status & Storage Header Banner */}
+                  <div className="p-3 bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <div className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-emerald-700 text-[18px]">cloud_sync</span>
+                        <span className="font-bold text-xs text-slate-900 uppercase tracking-wider">
+                          Pipeline Workflow
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {onRefreshWorkflow && (
+                          <button
+                            onClick={onRefreshWorkflow}
+                            disabled={isWorkflowLoading}
+                            title="Refresh workflow status"
+                            className="p-1 rounded text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                          >
+                            <span className={`material-symbols-outlined text-[16px] ${isWorkflowLoading ? 'animate-spin' : ''}`}>
+                              refresh
+                            </span>
+                          </button>
+                        )}
+                        {onTriggerWorkflow && (
+                          <button
+                            onClick={onTriggerWorkflow}
+                            title="Trigger / Re-run AWS Processing Workflow"
+                            className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-[10px] font-bold flex items-center gap-1 transition-colors shadow-xs"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">play_arrow</span>
+                            <span>Run</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Current Overall Status Badge */}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-slate-600">Status:</span>
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono font-bold text-[10px] ${
+                          workflowStatus.current_status === 'Results available'
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            : workflowStatus.current_status === 'Processing failed'
+                            ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                            : 'bg-blue-100 text-blue-800 border border-blue-300 animate-pulse'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            workflowStatus.current_status === 'Results available'
+                              ? 'bg-emerald-600'
+                              : workflowStatus.current_status === 'Processing failed'
+                              ? 'bg-rose-600'
+                              : 'bg-blue-600 animate-ping'
+                          }`} />
+                          {workflowStatus.current_status}
+                        </span>
+                      </div>
+
+                      {/* Storage Mode Pill */}
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold ${
+                        workflowStatus.storage_backend === 'S3'
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : 'bg-slate-100 text-slate-700 border border-slate-300'
+                      }`} title={workflowStatus.storage_backend === 'S3' ? `Amazon S3: ${workflowStatus.bucket || 'Configured'}` : 'Local File System Mode'}>
+                        {workflowStatus.storage_backend === 'S3' ? 'S3 Storage' : 'Local Storage'}
+                      </span>
+                    </div>
+
+                    {workflowStatus.execution_id && (
+                      <div className="text-[10px] font-mono text-slate-500 truncate flex items-center justify-between bg-slate-50 p-1.5 rounded border border-slate-200">
+                        <span className="font-semibold text-slate-600">Execution:</span>
+                        <span className="truncate max-w-[200px]" title={workflowStatus.execution_id}>{workflowStatus.execution_id}</span>
+                      </div>
+                    )}
                   </div>
-                  <span className="text-[11px] text-slate-500">Skin Radiometry & Hourly Ambient 2m Flux</span>
-                  <span className="text-[9px] font-mono text-slate-400">Station Sensor Calibrated</span>
-                </div>
-              </div>
 
-              <div className="w-full bg-slate-200 h-1.5 rounded overflow-hidden mt-1">
-                <div className="bg-emerald-700 h-full rounded transition-all duration-500" style={{ width: '96%' }} />
-              </div>
+                  {/* 4.4 Step-by-Step Processing Timeline (The 7 Required Statuses) */}
+                  <div className="p-3 bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col gap-2">
+                    <span className="font-bold text-xs text-slate-900 uppercase tracking-wider pb-1.5 border-b border-slate-100">
+                      Processing Pipeline Stages
+                    </span>
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      {(workflowStatus.statuses || []).map((step, idx) => {
+                        const isDone = step.completed;
+                        const isCurrent = step.in_progress;
+                        return (
+                          <div
+                            key={step.name || idx}
+                            className={`flex items-center justify-between p-1.5 rounded border transition-colors ${
+                              isCurrent
+                                ? 'bg-blue-50 border-blue-200 text-blue-900 font-bold'
+                                : isDone
+                                ? 'bg-emerald-50/60 border-emerald-100 text-slate-800'
+                                : 'bg-slate-50/50 border-slate-100 text-slate-400'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              {isDone ? (
+                                <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">
+                                  ✓
+                                </span>
+                              ) : isCurrent ? (
+                                <div className="w-4 h-4 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
+                              ) : (
+                                <span className="w-4 h-4 rounded-full border border-slate-300 bg-white flex items-center justify-center text-[9px] text-slate-400 font-mono">
+                                  {idx + 1}
+                                </span>
+                              )}
+                              <span className="text-[11px]">{step.name}</span>
+                            </div>
+                            <span className="text-[9px] font-mono uppercase text-slate-400">
+                              {step.stage || (isDone ? 'COMPLETE' : isCurrent ? 'RUNNING' : 'PENDING')}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4.5 S3-Backed Output References (Secure Backend APIs) */}
+                  {workflowStatus.outputs && Object.keys(workflowStatus.outputs).length > 0 && (
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                        <span className="font-bold text-xs text-slate-900 uppercase tracking-wider">
+                          S3 & Local Dataset Outputs
+                        </span>
+                        <span className="text-[10px] font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded font-bold">
+                          {Object.values(workflowStatus.outputs).filter(o => o.exists).length} Available
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        {Object.entries(workflowStatus.outputs).map(([k, out]) => (
+                          <div key={k} className="p-2 rounded border border-slate-200 bg-slate-50/70 flex flex-col gap-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900 text-[11px] truncate" title={out.name}>
+                                {out.name}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-white border border-slate-200 text-slate-700">
+                                {out.format}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                              <span>CRS: {out.crs?.split(' ')[0] || 'EPSG:4326'}</span>
+                              <span>{out.size_bytes ? `${Math.round(out.size_bytes / 1024)} KB` : 'Cataloged'}</span>
+                            </div>
+                            {out.s3_key && (
+                              <div className="text-[9px] font-mono text-slate-500 truncate" title={out.s3_key}>
+                                S3: {out.s3_key}
+                              </div>
+                            )}
+                            <div className="mt-1 flex items-center justify-between pt-1 border-t border-slate-200/60">
+                              <span className="text-[9px] text-slate-500 font-sans italic">{out.title}</span>
+                              <a
+                                href={`${apiBaseUrl}${out.download_url}`}
+                                download={out.name}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2 py-0.5 bg-white border border-slate-300 rounded text-slate-800 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">download</span>
+                                <span>Get</span>
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 4.6 Processing Timestamp & Dataset Metadata */}
+                  {workflowStatus.dataset_metadata && (
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col gap-2 text-xs">
+                      <span className="font-bold text-xs text-slate-900 uppercase tracking-wider pb-1.5 border-b border-slate-100">
+                        Dataset Metadata & Sensors
+                      </span>
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="p-1.5 bg-slate-50 rounded border border-slate-200">
+                          <span className="text-[9px] text-slate-500 uppercase font-semibold block">Sensors</span>
+                          <span className="font-bold text-slate-800 text-[10px]">Landsat-9 / Sentinel-2</span>
+                        </div>
+                        <div className="p-1.5 bg-slate-50 rounded border border-slate-200">
+                          <span className="text-[9px] text-slate-500 uppercase font-semibold block">Resolution</span>
+                          <span className="font-bold text-slate-800 text-[10px]">30m Thermal Grid</span>
+                        </div>
+                        <div className="p-1.5 bg-slate-50 rounded border border-slate-200">
+                          <span className="text-[9px] text-slate-500 uppercase font-semibold block">Total Zones</span>
+                          <span className="font-bold text-slate-800 text-[10px] font-mono">{workflowStatus.dataset_metadata.zones_count} Cadastral Zones</span>
+                        </div>
+                        <div className="p-1.5 bg-slate-50 rounded border border-slate-200">
+                          <span className="text-[9px] text-slate-500 uppercase font-semibold block">Coordinate Ref</span>
+                          <span className="font-bold text-slate-800 text-[10px] font-mono">EPSG:4326 (WGS84)</span>
+                        </div>
+                      </div>
+                      <div className="text-[9px] font-mono text-slate-500 bg-slate-50 p-1.5 rounded border border-slate-200">
+                        <span className="font-semibold text-slate-600">Processed UTC: </span>
+                        <span>{workflowStatus.dataset_metadata.last_processed_at || workflowStatus.timestamp}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 4.7 Actual Scientific Heat Predictions & Recommendations */}
+                  {workflowStatus.predictions && (
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 shadow-xs flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                        <span className="font-bold text-xs text-slate-900 uppercase tracking-wider">
+                          Actual Heat Analysis & AI
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 font-bold">
+                          {workflowStatus.predictions.total_zones} Zones
+                        </span>
+                      </div>
+
+                      {/* Stat Tiles */}
+                      <div className="grid grid-cols-3 gap-1.5 text-center">
+                        <div className="p-1.5 bg-rose-50 border border-rose-200 rounded">
+                          <span className="text-[9px] text-rose-700 font-bold uppercase block">Mean LST</span>
+                          <span className="text-xs font-mono font-extrabold text-rose-900">{workflowStatus.predictions.mean_lst_c}°C</span>
+                        </div>
+                        <div className="p-1.5 bg-amber-50 border border-amber-200 rounded">
+                          <span className="text-[9px] text-amber-700 font-bold uppercase block">Max Peak</span>
+                          <span className="text-xs font-mono font-extrabold text-amber-900">{workflowStatus.predictions.max_lst_c}°C</span>
+                        </div>
+                        <div className="p-1.5 bg-emerald-50 border border-emerald-200 rounded">
+                          <span className="text-[9px] text-emerald-700 font-bold uppercase block">Mean NDVI</span>
+                          <span className="text-xs font-mono font-extrabold text-emerald-900">{workflowStatus.predictions.mean_ndvi}</span>
+                        </div>
+                      </div>
+
+                      {/* Hottest Zone Card */}
+                      {workflowStatus.predictions.hottest_zone && (
+                        <div className="p-2 bg-slate-50 rounded border border-slate-200 flex flex-col gap-0.5">
+                          <div className="flex justify-between items-center">
+                            <span className="text-[10px] font-bold text-rose-800 uppercase flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[14px]">local_fire_department</span>
+                              Hottest Ward
+                            </span>
+                            <span className="text-xs font-mono font-bold text-rose-700">
+                              {workflowStatus.predictions.hottest_zone.lst_c}°C
+                            </span>
+                          </div>
+                          <span className="font-bold text-slate-900 text-xs truncate">
+                            {workflowStatus.predictions.hottest_zone.name}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Calibrated Mitigation Recommendations */}
+                      {workflowStatus.recommendations && (
+                        <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-100">
+                          <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">
+                            Recommended Interventions
+                          </span>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <div className="p-1.5 bg-slate-50 rounded border border-slate-200 flex justify-between items-center text-[11px]">
+                              <span className="text-slate-600">Tree Canopy:</span>
+                              <span className="font-mono font-bold text-emerald-700">+{workflowStatus.recommendations.target_canopy_increase_pct}%</span>
+                            </div>
+                            <div className="p-1.5 bg-slate-50 rounded border border-slate-200 flex justify-between items-center text-[11px]">
+                              <span className="text-slate-600">Cool Roofs:</span>
+                              <span className="font-mono font-bold text-blue-700">{workflowStatus.recommendations.cool_roof_target_pct}%</span>
+                            </div>
+                          </div>
+                          <div className="p-2 bg-emerald-50 rounded border border-emerald-200 flex justify-between items-center">
+                            <span className="text-xs font-bold text-emerald-900">Projected City Cooling:</span>
+                            <span className="text-xs font-mono font-extrabold text-emerald-700">
+                              -{workflowStatus.recommendations.projected_cooling_deg_c}°C
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
             )}
           </div>

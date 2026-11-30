@@ -71,7 +71,9 @@ export const RightRail = ({
   onExportHAP,
   onExportGeoJSON,
   optimizationResult = null,
-  selectedWard = null
+  selectedWard = null,
+  workflowStatus = null,
+  apiBaseUrl = 'http://127.0.0.1:8000',
 }) => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'permits', 'simulation', 'audit'
   const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -870,33 +872,83 @@ export const RightRail = ({
         {/* TAB CONTENT 4: AUDIT TRAIL */}
         {activeTab === 'audit' && (
           <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 flex flex-col gap-3 text-xs bg-[#FAF9F6] min-h-0">
-            <h3 className="font-sans text-sm font-bold text-slate-900 shrink-0">Ingestion & Telemetry Log</h3>
-            <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-1 shrink-0">
-              <div className="flex justify-between font-bold">
-                <span className="text-slate-900">LANDSAT-9 TIRS-2 SCENE</span>
-                <span className="text-emerald-700 font-bold">OK 200</span>
-              </div>
-              <span className="text-[11px] text-slate-600">Band 10 Ingested • Atmospheric correction via USGS LaSRC</span>
-              <span className="text-[9px] font-mono text-slate-500">LIVE SYNC OK</span>
+            <div className="flex items-center justify-between pb-1 border-b border-[#EAE6DF]">
+              <h3 className="font-sans text-sm font-bold text-slate-900 shrink-0">AWS Workflow Audit Log</h3>
+              {workflowStatus && (
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  {workflowStatus.current_status}
+                </span>
+              )}
             </div>
 
-            <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-1 shrink-0">
-              <div className="flex justify-between font-bold">
-                <span className="text-slate-900">SENTINEL-2 MSI LEVEL-2A</span>
-                <span className="text-emerald-700 font-bold">OK 200</span>
-              </div>
-              <span className="text-[11px] text-slate-600">NDVI & NDBI index raster mapped to {currentCity} Cadastral 2024 zones</span>
-              <span className="text-[9px] font-mono text-slate-500">MULTI-SPECTRAL ACTIVE</span>
-            </div>
+            {workflowStatus ? (
+              <div className="flex flex-col gap-2">
+                <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-1.5 shadow-xs">
+                  <div className="flex justify-between font-bold">
+                    <span className="text-slate-900">PIPELINE EXECUTION</span>
+                    <span className="text-emerald-700 font-mono text-[10px]">{workflowStatus.status_code || 'COMPLETED'}</span>
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500 truncate">
+                    ID: {workflowStatus.execution_id || 'N/A'}
+                  </div>
+                  <div className="flex justify-between text-[10px] text-slate-600">
+                    <span>Storage: <b className="text-slate-800">{workflowStatus.storage_backend}</b></span>
+                    <span>Zones: <b className="text-slate-800">{workflowStatus.dataset_metadata?.zones_count || wards.length}</b></span>
+                  </div>
+                </div>
 
-            <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-1 shrink-0">
-              <div className="flex justify-between font-bold">
-                <span className="text-slate-900">NASA OPEN API TELEMETRY</span>
-                <span className="text-emerald-700 font-bold">AUTHENTICATED</span>
+                {/* Pipeline Steps Audit */}
+                <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-2 shadow-xs">
+                  <span className="font-bold text-[11px] text-slate-800 uppercase tracking-wider">Audit Trace</span>
+                  <div className="flex flex-col gap-1.5">
+                    {(workflowStatus.statuses || []).map((s, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px] py-1 border-b border-slate-100 last:border-b-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-bold ${
+                            s.completed ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
+                          }`}>
+                            {s.completed ? '✓' : idx + 1}
+                          </span>
+                          <span className={s.completed ? 'text-slate-800 font-semibold' : 'text-slate-400'}>{s.name}</span>
+                        </div>
+                        <span className="text-[9px] font-mono text-slate-500">{s.stage}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Secure Output Artifacts */}
+                {workflowStatus.outputs && (
+                  <div className="p-2.5 bg-white rounded-lg border border-[#EAE6DF] flex flex-col gap-2 shadow-xs">
+                    <span className="font-bold text-[11px] text-slate-800 uppercase tracking-wider">Cataloged Outputs</span>
+                    <div className="flex flex-col gap-1.5">
+                      {Object.entries(workflowStatus.outputs).map(([k, out]) => (
+                        <div key={k} className="flex items-center justify-between p-1.5 rounded bg-slate-50 border border-slate-200 text-[10px]">
+                          <div className="flex flex-col truncate max-w-[190px]">
+                            <span className="font-bold text-slate-800 truncate">{out.name}</span>
+                            <span className="text-slate-500 text-[9px]">{out.format} • {out.size_bytes ? `${Math.round(out.size_bytes / 1024)} KB` : 'Ready'}</span>
+                          </div>
+                          <a
+                            href={`${apiBaseUrl}${out.download_url}`}
+                            download={out.name}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2 py-0.5 bg-white border border-slate-300 rounded text-emerald-800 font-bold hover:bg-emerald-50 text-[10px] shrink-0"
+                          >
+                            Get
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-              <span className="text-[11px] text-slate-600">Open-Meteo & NASA POWER gateway skin radiometry synced</span>
-              <span className="text-[9px] font-mono text-slate-500">SENSOR CALIBRATED</span>
-            </div>
+            ) : (
+              <div className="p-4 bg-white rounded-lg border border-[#EAE6DF] text-center text-slate-500">
+                <span className="material-symbols-outlined text-slate-400 text-[24px] mb-1">history</span>
+                <p>Loading workflow audit trail for {currentCity}...</p>
+              </div>
+            )}
           </div>
         )}
       </aside>

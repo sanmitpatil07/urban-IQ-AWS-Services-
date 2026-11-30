@@ -1,0 +1,7 @@
+# AWS Lambda: urban-iq-s3-validator Dependencies
+#
+# NOTE: The AWS Lambda Python 3.11 and 3.12 runtimes already include Boto3 and Botocore.
+# Standard library modules (json, hashlib, re, os, urllib, logging, datetime) have zero external dependencies.
+# This keeps the Lambda deployment package under 15 KB and avoids cold-start latency.
+
+boto3>=1.34.0

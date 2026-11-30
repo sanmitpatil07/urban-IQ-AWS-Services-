@@ -11,8 +11,12 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
-import planetary_computer
-import pystac_client
+try:
+    import planetary_computer
+    import pystac_client
+except ImportError:
+    planetary_computer = None
+    pystac_client = None
 import rasterio
 from rasterio.mask import mask as rasterio_mask
 from rasterio.warp import calculate_default_transform, reproject, Resampling
@@ -20,6 +24,23 @@ from shapely.geometry import mapping
 
 from urban_heat.config import CityConfig
 from urban_heat.utils import log, raw_dir
+
+try:
+    from rich.console import Console
+    from rich.table import Table
+except ImportError:
+    class Console:  # type: ignore
+        def print(self, *args, **kwargs):
+            pass
+        def rule(self, *args, **kwargs):
+            pass
+    class Table:  # type: ignore
+        def __init__(self, *args, **kwargs):
+            pass
+        def add_column(self, *args, **kwargs):
+            pass
+        def add_row(self, *args, **kwargs):
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -75,8 +96,13 @@ class SceneResult:
 # STAC search
 # ---------------------------------------------------------------------------
 
-def _get_stac_client() -> pystac_client.Client:
+def _get_stac_client():
     """Open a signed STAC client for Microsoft Planetary Computer."""
+    if pystac_client is None or planetary_computer is None:
+        raise ImportError(
+            "planetary-computer and pystac-client are required for STAC searches. "
+            "Please install them via: pip install planetary-computer pystac-client"
+        )
     return pystac_client.Client.open(
         STAC_API_URL,
         modifier=planetary_computer.sign_inplace,
@@ -337,6 +363,7 @@ def download_landsat_scene(
     scene: SceneResult,
     boundary_gdf: gpd.GeoDataFrame,
     config: CityConfig,
+    storage_adapter: object = None,
 ) -> dict[str, Path]:
     """
     Download and clip all required Landsat bands for a scene.
@@ -357,6 +384,8 @@ def download_landsat_scene(
         if out_path.exists():
             log.info("  %s already exists — skipping", filename)
             paths[asset_name] = out_path
+            if storage_adapter is not None:
+                storage_adapter.upload_file(out_path, f"{config.city_name}/raw/landsat/{filename}")
             continue
 
         log.info("  Downloading %s (%s)...", asset_name, LANDSAT_ASSETS.get(asset_name, ""))
@@ -366,6 +395,8 @@ def download_landsat_scene(
             output_path=out_path,
             target_crs=config.target_crs,
         )
+        if storage_adapter is not None:
+            storage_adapter.upload_file(out_path, f"{config.city_name}/raw/landsat/{filename}")
 
     return paths
 
@@ -374,6 +405,7 @@ def download_sentinel2_scene(
     scene: SceneResult,
     boundary_gdf: gpd.GeoDataFrame,
     config: CityConfig,
+    storage_adapter: object = None,
 ) -> dict[str, Path]:
     """
     Download and clip all required Sentinel-2 bands for a scene.
@@ -394,6 +426,8 @@ def download_sentinel2_scene(
         if out_path.exists():
             log.info("  %s already exists — skipping", filename)
             paths[asset_name] = out_path
+            if storage_adapter is not None:
+                storage_adapter.upload_file(out_path, f"{config.city_name}/raw/sentinel2/{filename}")
             continue
 
         log.info("  Downloading %s (%s)...", asset_name, SENTINEL2_ASSETS.get(asset_name, ""))
@@ -403,6 +437,8 @@ def download_sentinel2_scene(
             output_path=out_path,
             target_crs=config.target_crs,
         )
+        if storage_adapter is not None:
+            storage_adapter.upload_file(out_path, f"{config.city_name}/raw/sentinel2/{filename}")
 
     return paths
 
@@ -416,11 +452,9 @@ def print_acquisition_summary(
     sentinel2_scene: SceneResult,
     landsat_paths: dict[str, Path],
     sentinel2_paths: dict[str, Path],
+    storage_adapter: object = None,
 ) -> None:
     """Print a formatted summary of acquired data."""
-    from rich.console import Console
-    from rich.table import Table
-
     console = Console()
     console.print()
     console.rule("[bold green]Data Acquisition Summary[/bold green]")
@@ -485,3 +519,12 @@ def print_acquisition_summary(
     with open(meta_path, "w") as f:
         json.dump(metadata, f, indent=2)
     console.print(f"[dim]Metadata saved to {meta_path}[/dim]")
+
+    if storage_adapter is not None:
+        try:
+            city_name = meta_path.parent.name
+            remote_key = f"{city_name}/acquisition_metadata.json"
+            storage_adapter.upload_file(meta_path, remote_key)
+            log.info("Synced acquisition metadata to storage: %s", remote_key)
+        except Exception as err:
+            log.warning("Could not sync acquisition metadata to storage: %s", err)

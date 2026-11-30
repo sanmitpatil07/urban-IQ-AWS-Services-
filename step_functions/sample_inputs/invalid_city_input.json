@@ -1,0 +1,11 @@
+{
+  "execution_id": "exec-unknown-city-001",
+  "city": "atlantis",
+  "dataset_name": "LC09_UNKNOWN_20260415",
+  "sensor": "landsat-9",
+  "acquisition_date": "2026-04-15",
+  "s3_bucket": "urban-iq-satellite-data",
+  "s3_key": "urban-iq/atlantis/raw/landsat/sample.tif",
+  "save_rasters": true,
+  "request_timestamp": "2026-11-30T05:00:00Z"
+}

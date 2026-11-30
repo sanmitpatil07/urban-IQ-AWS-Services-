@@ -1,0 +1,25 @@
+{
+  "Records": [
+    {
+      "eventVersion": "2.1",
+      "eventSource": "aws:s3",
+      "awsRegion": "ap-south-1",
+      "eventTime": "2026-11-30T05:15:00.000Z",
+      "eventName": "ObjectCreated:Put",
+      "s3": {
+        "s3SchemaVersion": "1.0",
+        "configurationId": "urban-iq-s3-validator-trigger",
+        "bucket": {
+          "name": "urban-iq-satellite-data",
+          "arn": "arn:aws:s3:::urban-iq-satellite-data"
+        },
+        "object": {
+          "key": "incoming/unclassified_layer.tif",
+          "size": 512000,
+          "eTag": "missingmetaetag67890",
+          "sequencer": "0A1B2C3D4E5F678904"
+        }
+      }
+    }
+  ]
+}
